@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="76" viewBox="0 0 320 76" role="img" aria-labelledby="title">
+  <title id="title">Wakectl</title>
+  <rect width="320" height="76" fill="#15191c"/>
+  <g transform="translate(15 12)" fill="none" stroke="#d7dad8">
+    <path d="M18 13H7V46H47V13H36 M27 3V20" stroke-width="2.5"/>
+    <path d="m15 23 8 8-8 8 m14 0h11" stroke-width="3"/>
+  </g>
+  <text x="82" y="51" fill="#d7dad8" font-family="JetBrains Mono, monospace" font-size="38" font-weight="700">wakectl</text>
+</svg>

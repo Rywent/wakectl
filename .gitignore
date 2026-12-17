@@ -1,0 +1,23 @@
+# Local development
+/.agents/
+/.aws/
+/.codex/
+.DS_Store
+Thumbs.db
+*.swp
+*~
+
+# Local secrets and Android signing
+.env
+.env.*
+!.env.example
+/pass.txt
+keystore.properties
+*.jks
+*.keystore
+*.p12
+*.pfx
+
+# Packaged Android builds
+*.apk
+*.aab

@@ -38,8 +38,6 @@ send shutdown, reboot and suspend commands over SSH.
 
 ## Screenshots
 
-Select any screenshot to open it at full size.
-
 ### Host management
 
 <p>

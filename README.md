@@ -15,6 +15,8 @@
   &nbsp;·&nbsp;
   <a href="esp32wakectl/SETTINGS.md">Configuration</a>
   &nbsp;·&nbsp;
+  <a href="#screenshots">Screenshots</a>
+  &nbsp;·&nbsp;
   <a href="docs/README.md">Documentation</a>
 </p>
 
@@ -33,6 +35,48 @@ send shutdown, reboot and suspend commands over SSH.
 - On-demand controller and computer reachability checks.
 - Wi-Fi provisioning for controller credentials and registered targets.
 - Connection tests and a local event log with filters.
+
+## Screenshots
+
+Select any screenshot to open it at full size.
+
+### Host management
+
+<p>
+  <a href="wakectlAndroidApp/imgs/hosts.png"><img src="wakectlAndroidApp/imgs/hosts.png" width="180" alt="Computer list with status and connection indicators" /></a>
+  <a href="wakectlAndroidApp/imgs/host-control.png"><img src="wakectlAndroidApp/imgs/host-control.png" width="180" alt="Computer details with power controls and connection status" /></a>
+</p>
+
+### SSH and SFTP
+
+<p>
+  <a href="wakectlAndroidApp/imgs/ssh-select-profile.png"><img src="wakectlAndroidApp/imgs/ssh-select-profile.png" width="180" alt="SSH connection profile list" /></a>
+  <a href="wakectlAndroidApp/imgs/ssh-session.png"><img src="wakectlAndroidApp/imgs/ssh-session.png" width="180" alt="Interactive SSH terminal session" /></a>
+  <a href="wakectlAndroidApp/imgs/sftp.png"><img src="wakectlAndroidApp/imgs/sftp.png" width="180" alt="SFTP file browser" /></a>
+</p>
+
+### Logs
+
+<p>
+  <a href="wakectlAndroidApp/imgs/logs.png"><img src="wakectlAndroidApp/imgs/logs.png" width="180" alt="Event log with device and event filters" /></a>
+  <a href="wakectlAndroidApp/imgs/logs-history.png"><img src="wakectlAndroidApp/imgs/logs-history.png" width="180" alt="Event log history by date" /></a>
+</p>
+
+### Settings
+
+<p>
+  <a href="wakectlAndroidApp/imgs/settings.png"><img src="wakectlAndroidApp/imgs/settings.png" width="180" alt="Settings overview" /></a>
+  <a href="wakectlAndroidApp/imgs/settingg-new-computer.png"><img src="wakectlAndroidApp/imgs/settingg-new-computer.png" width="180" alt="New computer form" /></a>
+  <a href="wakectlAndroidApp/imgs/settings-new-controller.png"><img src="wakectlAndroidApp/imgs/settings-new-controller.png" width="180" alt="New controller form" /></a>
+  <a href="wakectlAndroidApp/imgs/setings-new-broker.png"><img src="wakectlAndroidApp/imgs/setings-new-broker.png" width="180" alt="New MQTT broker form" /></a>
+</p>
+
+### Controller setup via Wi-Fi
+
+<p>
+  <a href="wakectlAndroidApp/imgs/settings-controller-via-wifi-part1.png"><img src="wakectlAndroidApp/imgs/settings-controller-via-wifi-part1.png" width="180" alt="Controller Wi-Fi setup, first screen" /></a>
+  <a href="wakectlAndroidApp/imgs/settings-controller-via-wifi-part2.png"><img src="wakectlAndroidApp/imgs/settings-controller-via-wifi-part2.png" width="180" alt="Controller Wi-Fi setup, second screen" /></a>
+</p>
 
 ## Get started
 

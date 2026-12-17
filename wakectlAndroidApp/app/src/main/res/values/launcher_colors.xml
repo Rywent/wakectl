@@ -1,0 +1,4 @@
+<resources>
+    <color name="wakectl_icon_background">#15191C</color>
+    <color name="wakectl_icon_foreground">#D7DAD8</color>
+</resources>

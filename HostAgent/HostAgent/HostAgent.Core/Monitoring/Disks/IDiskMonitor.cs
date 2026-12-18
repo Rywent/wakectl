@@ -1,4 +1,4 @@
-namespace HostAgent.Core.Disks;
+namespace HostAgent.Core.Monitoring.Disks;
 
 public interface IDiskMonitor
 {

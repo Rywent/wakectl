@@ -1,6 +1,6 @@
-using HostAgent.Core.Disks.Components;
+using HostAgent.Core.Monitoring.Disks.Components;
 
-namespace HostAgent.Core.Disks;
+namespace HostAgent.Core.Monitoring.Disks;
 
 public record DiskMetrics(
     DateTimeOffset Timestamp,

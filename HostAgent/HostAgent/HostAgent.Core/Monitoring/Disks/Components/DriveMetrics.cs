@@ -1,4 +1,4 @@
-namespace HostAgent.Core.Disks.Components;
+namespace HostAgent.Core.Monitoring.Disks.Components;
 
 public record DriveMetrics(
     string DeviceId,

@@ -1,11 +1,17 @@
 # Local development
-/.agents/
 /.aws/
 /.codex/
 .DS_Store
 Thumbs.db
 *.swp
 *~
+
+.NET HostAgent
+/HostAgent/**/bin/
+/HostAgent/**/obj/
+/HostAgent/**/.idea/
+/HostAgent/**/.vs/
+*.csproj.user
 
 # Local secrets and Android signing
 .env

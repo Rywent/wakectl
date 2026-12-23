@@ -27,6 +27,7 @@ import dev.wakectl.data.remote.ConnectionKind
 import dev.wakectl.data.remote.ConnectionProfile
 import dev.wakectl.data.remote.DeviceCatalog
 import dev.wakectl.data.remote.ssh.RemoteFile
+import dev.wakectl.data.remote.ssh.sftpZipFolderName
 import dev.wakectl.presentation.screens.access.ConnectionProfileRows
 import dev.wakectl.presentation.components.BorderedPanel
 import dev.wakectl.ui.theme.Copper
@@ -43,6 +44,7 @@ internal fun SftpScreen(
     addProfile: () -> Unit,
     editProfile: (ConnectionProfile) -> Unit,
 ) {
+    val context = LocalContext.current
     val tabs by viewModel.state.collectAsStateWithLifecycle()
     val selected by viewModel.selection.collectAsStateWithLifecycle()
     val chosen by viewModel.fileTab.collectAsStateWithLifecycle()
@@ -51,6 +53,16 @@ internal fun SftpScreen(
     val current = tabs.firstOrNull { it.id == chosen }
 
     val first = sessions.firstOrNull { it.id == selected } ?: sessions.firstOrNull()
+
+    var pendingFolder by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
+    val saveZip = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        val request = pendingFolder
+        pendingFolder = null
+        if (request != null && uri != null) {
+            val (tabId, path) = request
+            viewModel.downloadFolder(tabId, path, context.contentResolver, uri)
+        }
+    }
 
     var showProfiles by rememberSaveable { mutableStateOf(false) }
     fun connect(profile: ConnectionProfile) {
@@ -93,7 +105,12 @@ internal fun SftpScreen(
             }
             if (files != null && files?.tabId == chosen && current.status == SshStatus.CONNECTED) {
                 val browser = files ?: return@Column
-                key(browser.tabId) { SftpBrowser(browser, viewModel, Modifier.weight(1f)) }
+                key(browser.tabId) {
+                    SftpBrowser(browser, viewModel, Modifier.weight(1f)) { path ->
+                        pendingFolder = browser.tabId to path
+                        saveZip.launch("${sftpZipFolderName(path)}.zip")
+                    }
+                }
             }
         } else if (sessions.isEmpty()) {
             Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
@@ -116,7 +133,9 @@ internal fun SftpScreen(
 }
 
 @Composable
-private fun SftpBrowser(files: FileBrowser, viewModel: TerminalViewModel, modifier: Modifier) {
+private fun SftpBrowser(
+    files: FileBrowser, viewModel: TerminalViewModel, modifier: Modifier, downloadFolder: (String) -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var typedPath by rememberSaveable(files.path) { mutableStateOf(files.path) }
@@ -158,18 +177,6 @@ private fun SftpBrowser(files: FileBrowser, viewModel: TerminalViewModel, modifi
         val path = pending
         pending = null
         if (path != null && uri != null) viewModel.download(files.tabId, path, context.contentResolver, uri)
-    }
-
-    var pendingFolder by rememberSaveable(files.tabId) { mutableStateOf<String?>(null) }
-    val chooseFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        val folder = pendingFolder
-        pendingFolder = null
-        if (folder != null && uri != null) viewModel.downloadFolder(files.tabId, folder, context.contentResolver, uri)
-    }
-
-    fun downloadFolder(path: String) {
-        pendingFolder = path
-        chooseFolder.launch(null)
     }
 
     fun downloadFile(path: String, name: String) {
@@ -239,7 +246,7 @@ private fun SftpBrowser(files: FileBrowser, viewModel: TerminalViewModel, modifi
                     viewModel.listFiles(files.tabId, files.path.substringBeforeLast('/', "").ifEmpty { "/" })
                 }, enabled = editable && files.path != "/")
                 ConsoleButton("REFRESH", { viewModel.listFiles(files.tabId, files.path) }, enabled = editable)
-                ConsoleButton("DOWNLOAD FOLDER", { downloadFolder(files.path) }, enabled = editable)
+                ConsoleButton("DOWNLOAD ZIP", { downloadFolder(files.path) }, enabled = editable)
             }
         }
 
@@ -263,7 +270,7 @@ private fun SftpBrowser(files: FileBrowser, viewModel: TerminalViewModel, modifi
                         style = MaterialTheme.typography.bodySmall)
 
                     if (file.directory) ConsoleButton("↓", { downloadFolder(path) }, enabled = editable,
-                        onClickLabel = "Download folder")
+                        onClickLabel = "Download folder as ZIP")
                     else Text("${file.size} B", color = Copper.Muted, style = MaterialTheme.typography.labelSmall)
                 }
             }

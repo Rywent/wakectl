@@ -20,6 +20,8 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 internal class SshSecret(val password: String = "", val privateKey: ByteArray? = null, val passphrase: String = "")
 internal class SshHostKey(val presented: String, val expected: String?) : IOException()
@@ -263,32 +265,32 @@ internal class SshConnection(
         sftp.get(literalPath(path), output)
     }
 
-    fun <T> downloadFolder(
+    fun downloadFolder(
         path: String,
-        createDestination: () -> T,
-        createDirectory: (T, String) -> T,
-        writeFile: (T, String, (OutputStream) -> Unit) -> Unit,
+        archive: ZipOutputStream,
         checkActive: () -> Unit,
+        onFileArchived: () -> Unit,
     ): Int = useSftp { sftp ->
-        checkActive()
-        if (!sftp.lstat(literalPath(path)).isDir) throw IOException("The remote folder is no longer available.")
-
-        val pending = ArrayDeque<Pair<String, T>>()
-        pending.addLast(path to createDestination())
+        val pending = ArrayDeque<Pair<String, String>>()
+        pending.addLast(path to "${sftpZipFolderName(path)}/")
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
         var skipped = 0
 
         while (pending.isNotEmpty()) {
             checkActive()
-            val (remote, local) = pending.removeLast()
+            val (remote, folderEntry) = pending.removeLast()
             if (!sftp.lstat(literalPath(remote)).isDir) throw IOException("The remote folder is no longer available.")
 
+            archive.putNextEntry(ZipEntry(folderEntry))
+            archive.closeEntry()
             val entries = mutableListOf<String>()
             sftp.ls(literalPath(remote)) { entry ->
                 checkActive()
                 val name = entry.filename
 
-                if (name.isNotEmpty() && name != "." && name != ".." && '/' !in name && '\u0000' !in name) {
-                    entries += name
+                if (name != "." && name != "..") {
+                    if (isZipPathSegment(name)) entries += name
+                    else skipped++
                 }
 
                 ChannelSftp.LsEntrySelector.CONTINUE
@@ -300,9 +302,19 @@ internal class SshConnection(
                 val attributes = sftp.lstat(literalPath(child))
 
                 when {
-                    attributes.isDir -> pending.addLast(child to createDirectory(local, name))
-                    attributes.isReg && !attributes.isLink -> writeFile(local, name) { output ->
-                        sftp.get(literalPath(child), output)
+                    attributes.isDir -> pending.addLast(child to "$folderEntry$name/")
+                    attributes.isReg && !attributes.isLink -> {
+                        archive.putNextEntry(ZipEntry(folderEntry + name))
+                        sftp.get(literalPath(child)).use { input ->
+                            while (true) {
+                                checkActive()
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                archive.write(buffer, 0, count)
+                            }
+                        }
+                        archive.closeEntry()
+                        onFileArchived()
                     }
                     else -> skipped++
                 }

@@ -4,7 +4,6 @@ import android.content.ContentResolver
 import android.net.Uri
 import android.os.SystemClock
 import android.provider.DocumentsContract
-import android.webkit.MimeTypeMap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -18,6 +17,7 @@ import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.util.UUID
+import java.util.zip.ZipOutputStream
 import javax.inject.Inject
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
@@ -528,59 +528,50 @@ internal class TerminalViewModel @Inject constructor(
         }
     }
 
-    fun downloadFolder(id: String, path: String, resolver: ContentResolver, tree: Uri) {
-        val connection = entries[id]?.run?.connection ?: return
-        if (browsers.value[id]?.busy != false) return
+    fun downloadFolder(id: String, path: String, resolver: ContentResolver, destination: Uri) {
+        val connection = entries[id]?.run?.connection
+        if (connection == null || browsers.value[id]?.busy != false) {
+            viewModelScope.launch { removeIncompleteZip(resolver, destination) }
+            return
+        }
 
-        updateBrowser(id) { it.copy(busy = true, message = "Downloading folder…") }
+        updateBrowser(id) { it.copy(busy = true, message = "Creating ZIP…") }
 
         fileJobs[id] = viewModelScope.launch {
-            var completed = 0
+            var filesArchived = 0
+            var archiveSaved = false
             try {
                 val job = currentCoroutineContext()
                 val skipped = runInterruptible(Dispatchers.IO) {
-                    val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-                    fun create(parent: Uri, mime: String, name: String): Uri =
-                        DocumentsContract.createDocument(resolver, parent, mime, name)
-                            ?: throw IOException("Android could not create $name.")
-
-                    val name = path.trimEnd('/').substringAfterLast('/').ifEmpty { "SFTP" }
-                    connection.downloadFolder(
-                        path, createDestination = { create(parent, DocumentsContract.Document.MIME_TYPE_DIR, name) },
-                        createDirectory = { target, folder ->
-                            create(target, DocumentsContract.Document.MIME_TYPE_DIR, folder)
-                        },
-                        writeFile = { target, file, write ->
-                            val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.substringAfterLast('.', "").lowercase())
-                                ?: "application/octet-stream"
-                            val destination = create(target, mime, file)
-
-                            try {
-                                val stream = resolver.openOutputStream(destination, "wt") ?: throw IOException("File unavailable.")
-                                stream.use(write)
-                                job.ensureActive()
-
-                                completed++
-                                if (job.isActive) updateBrowser(id) { it.copy(message = "Files saved: $completed") }
-                            } catch (e: Exception) {
-                                runCatching { DocumentsContract.deleteDocument(resolver, destination) }
-                                throw e
-                            }
-                        },
-                        checkActive = { job.ensureActive() },
-                    )
+                    val stream = resolver.openOutputStream(destination, "wt") ?: throw IOException("File unavailable.")
+                    val skippedEntries = ZipOutputStream(stream.buffered()).use { archive ->
+                        connection.downloadFolder(path, archive, checkActive = { job.ensureActive() }, onFileArchived = {
+                            job.ensureActive()
+                            filesArchived++
+                            updateBrowser(id) { it.copy(message = "Files archived: $filesArchived") }
+                        })
+                    }
+                    archiveSaved = true
+                    skippedEntries
                 }
 
-                val note = if (skipped > 0) " Skipped $skipped links or special files." else ""
-                updateBrowser(id) { it.copy(busy = false, message = "Folder saved. Files: $completed.$note") }
+                val note = if (skipped > 0) " Skipped $skipped links, special files, or unsupported names." else ""
+                updateBrowser(id) { it.copy(busy = false, message = "ZIP saved. Files: $filesArchived.$note") }
             } catch (e: CancellationException) {
+                if (!archiveSaved) removeIncompleteZip(resolver, destination)
                 throw e
             } catch (e: Exception) {
-                updateBrowser(id) { it.copy(busy = false, message =
-                    "Folder download incomplete. Files saved: $completed. ${e.localizedMessage.orEmpty()}") }
+                val removed = removeIncompleteZip(resolver, destination)
+                val note = if (removed) "" else " Android could not remove the incomplete ZIP."
+                updateBrowser(id) { it.copy(busy = false, message = "ZIP download incomplete. ${e.localizedMessage.orEmpty()}$note") }
             }
         }
     }
+
+    private suspend fun removeIncompleteZip(resolver: ContentResolver, destination: Uri): Boolean =
+        withContext(Dispatchers.IO + NonCancellable) {
+            runCatching { DocumentsContract.deleteDocument(resolver, destination) }.getOrDefault(false)
+        }
 
     private fun closeFiles(id: String) {
         fileJobs.remove(id)?.cancel()

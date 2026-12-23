@@ -11,6 +11,7 @@ internal object CatalogJson {
         .put("computers", JSONArray(catalog.computers.map {
             JSONObject().put("id", it.id).put("name", it.name).put("mac", it.mac).put("lan", it.localIp)
                 .put("probe", it.probePort).put("controller", it.controllerId).put("protocol", it.protocol.name).put("synced", it.synced)
+                .put("agentAddress", it.agentAddress)
         }))
         .put("controllers", JSONArray(catalog.controllers.map {
             JSONObject().put("id", it.id).put("name", it.name).put("topic", it.topic).put("broker", it.brokerId)
@@ -40,6 +41,7 @@ internal object CatalogJson {
                     ssh = ssh,
                     protocol = TargetProtocol.valueOf(getString("protocol")),
                     synced = optBoolean("synced"),
+                    agentAddress = optString("agentAddress"),
                 )
             },
             controllers = json.entries("controllers") {

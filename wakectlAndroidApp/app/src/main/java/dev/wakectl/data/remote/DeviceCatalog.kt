@@ -25,6 +25,7 @@ data class Computer(
     val ssh: SshProfile? = null,
     val protocol: TargetProtocol = TargetProtocol.TARGETED,
     val synced: Boolean = false,
+    val agentAddress: String = "",
 ) {
     val wakeReady get() = controllerId != null && synced
 

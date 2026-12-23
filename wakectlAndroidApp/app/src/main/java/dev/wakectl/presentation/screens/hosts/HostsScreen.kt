@@ -13,6 +13,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import dev.wakectl.data.local.LogEntry
 import dev.wakectl.data.remote.Computer
@@ -44,6 +45,8 @@ internal fun HostsScreen(
     power: (Computer, HostPower) -> Unit,
     back: () -> Unit,
     openLogs: (Computer) -> Unit,
+    openSystem: (Computer) -> Unit,
+    openMonitoring: (Computer) -> Unit,
 ) {
     var confirmation by remember { mutableStateOf<Pair<Computer, HostPower>?>(null) }
     val computers = if (detailId == null) state.catalog.computers else state.catalog.computers.filter { it.id == detailId }
@@ -110,7 +113,10 @@ internal fun HostsScreen(
                 } else {
                     val broker = state.catalog.brokers.firstOrNull { it.id == controller?.brokerId }
 
-                    BorderedPanel("HOST") {
+                    BorderedPanel("HOST", Modifier.clickable(
+                        onClickLabel = "Open system information", role = Role.Button,
+                        onClick = { openSystem(computer) },
+                    )) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(computer.name, Modifier.weight(1f), color = Copper.Text,
                                 style = MaterialTheme.typography.titleLarge)
@@ -127,8 +133,17 @@ internal fun HostsScreen(
                             link?.availability?.color() ?: Copper.Muted)
 
                         KeyValue("Last checked", lastCheck?.let(::clockLabel) ?: "—")
-                        ActionButton("REFRESH", { refresh(computer) }, Modifier.fillMaxWidth(),
-                            !current.checking && !current.sshChecking && !current.wake.inProgress)
+                        Row(Modifier.fillMaxWidth().padding(vertical = Copper.RowGap),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text("System information", Modifier.weight(1f), color = Copper.Info,
+                                style = MaterialTheme.typography.labelLarge)
+                            SettingsGlyph(SettingsIcon.NEXT, tint = Copper.Info)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(Copper.RowGap)) {
+                            ActionButton("REFRESH", { refresh(computer) }, Modifier.weight(1f),
+                                !current.checking && !current.sshChecking && !current.wake.inProgress)
+                            ActionButton("MONITORING", { openMonitoring(computer) }, Modifier.weight(1f))
+                        }
                     }
 
                     BorderedPanel("POWER CONTROL") {

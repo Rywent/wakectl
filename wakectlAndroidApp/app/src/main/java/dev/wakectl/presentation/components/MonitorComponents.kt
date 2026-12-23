@@ -54,10 +54,10 @@ internal fun ScreenHeader(
 }
 
 @Composable
-fun BorderedPanel(title: String, content: @Composable ColumnScope.() -> Unit) {
+fun BorderedPanel(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val top = with(androidx.compose.ui.platform.LocalDensity.current) { 8.sp.toDp() }
 
-    Box(Modifier.fillMaxWidth()) {
+    Box(modifier.fillMaxWidth()) {
         Column(
             Modifier.fillMaxWidth().padding(top = top).background(Copper.Surface, Copper.Shape)
                 .border(Copper.Stroke, Copper.Border, Copper.Shape)

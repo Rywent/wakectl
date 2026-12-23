@@ -7,6 +7,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import dev.wakectl.data.remote.BrokerSettings
 import dev.wakectl.data.remote.Computer
 import dev.wakectl.data.remote.Controller
+import dev.wakectl.data.remote.HostAgent
 import dev.wakectl.data.remote.MqttBroker
 import dev.wakectl.data.remote.TargetProtocol
 import dev.wakectl.data.remote.deviceId
@@ -66,11 +67,12 @@ private fun ComputerEditor(
     var controllerId by rememberSaveable { mutableStateOf(saved?.controllerId) }
     var lan by rememberSaveable { mutableStateOf(saved?.localIp.orEmpty()) }
     var port by rememberSaveable { mutableStateOf(saved?.probePort.orEmpty()) }
+    var agentAddress by rememberSaveable { mutableStateOf(saved?.agentAddress.orEmpty()) }
     var attempted by rememberSaveable { mutableStateOf(false) }
 
     val enabled = !state.editing
     val candidate = (saved ?: Computer(id = id)).copy(name = name.trim(), controllerId = controllerId,
-        localIp = lan.trim(), probePort = port.trim(),
+        localIp = lan.trim(), probePort = port.trim(), agentAddress = agentAddress.trim(),
         protocol = if (controllerId == saved?.controllerId) saved?.protocol ?: TargetProtocol.TARGETED else TargetProtocol.TARGETED)
 
     val nameError = "Enter a computer name.".takeIf { candidate.name.isEmpty() }
@@ -80,6 +82,7 @@ private fun ComputerEditor(
     val portError = "Enter a port from 1 to 65535.".takeIf {
         (candidate.localIp.isNotEmpty() || candidate.probePort.isNotEmpty()) && candidate.probePort.toIntOrNull() !in 1..65535
     }
+    val agentError = HostAgent.addressError(candidate.agentAddress)
 
     SettingsGroup("COMPUTER") {
         SettingsField("Name", name, { name = it.take(80) }, enabled, nameError.takeIf { attempted })
@@ -97,10 +100,16 @@ private fun ComputerEditor(
         SettingsField("TCP port", port, { port = it.take(5) }, enabled, portError.takeIf { attempted }, KeyboardType.Number)
     }
 
-    FormFeedback(state, attempted && (nameError != null || !candidate.lanProbeValid()))
+    SettingsGroup("HOST AGENT") {
+        SettingsField("Agent address", agentAddress, { agentAddress = it.take(512) }, enabled,
+            agentError.takeIf { attempted }, KeyboardType.Uri)
+        SettingsNote("Use the computer’s LAN or NetBird address and the HostAgent port.")
+    }
+
+    FormFeedback(state, attempted && (nameError != null || !candidate.lanProbeValid() || agentError != null))
     SettingsFormActions(enabled, state.editing, {
         attempted = true
-        if (nameError == null && candidate.lanProbeValid()) model.save(candidate, back)
+        if (nameError == null && candidate.lanProbeValid() && agentError == null) model.save(candidate, back)
     }, back)
 
     if (saved?.ssh != null) {

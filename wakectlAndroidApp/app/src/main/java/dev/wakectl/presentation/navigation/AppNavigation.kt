@@ -44,6 +44,8 @@ import dev.wakectl.presentation.components.ScreenHeader
 import dev.wakectl.presentation.screens.access.RemoteAccessScreen
 import dev.wakectl.presentation.screens.controller.ControllerScreen
 import dev.wakectl.presentation.screens.hosts.HostsScreen
+import dev.wakectl.presentation.screens.hosts.HostSystemScreen
+import dev.wakectl.presentation.screens.monitoring.HostMonitoringScreen
 import dev.wakectl.presentation.screens.logs.LogDatesScreen
 import dev.wakectl.presentation.screens.logs.LogDeviceFilters
 import dev.wakectl.presentation.screens.logs.LogsScreen
@@ -141,6 +143,8 @@ fun AppNavigation(viewModel: WakectlViewModel = hiltViewModel()) {
     }
     val editComputer: (Computer) -> Unit = { editSetting(SettingsSection.COMPUTERS, it.id) }
     val pickComputer: (Computer) -> Unit = { controller.openDetail("home/${it.id}") }
+    val openHostSystem: (Computer) -> Unit = { controller.openDetail("home/${it.id}/system") }
+    val openMonitoring: (Computer) -> Unit = { controller.openDetail("home/${it.id}/monitoring") }
     val addComputer = { editSetting(SettingsSection.COMPUTERS, "new") }
     val openHostLogs: (Computer) -> Unit = {
         controller.openDetail(LogDeviceFilters(it.id, it.controllerId).route(LogHostRoute))
@@ -156,7 +160,7 @@ fun AppNavigation(viewModel: WakectlViewModel = hiltViewModel()) {
     val route = entry?.destination?.route
     var immersive by rememberSaveable { mutableStateOf(false) }
     val terminalOpen = route == Screen.TERMINAL.route
-    val hostDetail = route == "home/{id}"
+    val hostDetail = route in setOf("home/{id}", "home/{id}/system", "home/{id}/monitoring")
 
     val selectedTab = Screen.entries.firstOrNull { it.route == route?.substringBefore('/') }
     val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
@@ -196,14 +200,26 @@ fun AppNavigation(viewModel: WakectlViewModel = hiltViewModel()) {
                 composable(Screen.HOSTS.route) {
                     HostsScreen(state, tabs, events = state.events, select = pickComputer, add = addComputer,
                         edit = editComputer, wake = viewModel::wake, refresh = refresh, remote = openRemote, power = power, back = back,
-                        openLogs = openHostLogs)
+                        openLogs = openHostLogs, openSystem = openHostSystem, openMonitoring = openMonitoring)
                 }
 
                 composable("home/{id}") { computerEntry ->
                     HostsScreen(state, tabs, detailId = computerEntry.arguments?.getString("id"), events = state.events,
                         select = pickComputer, add = addComputer, edit = editComputer,
                         wake = viewModel::wake, refresh = refresh, remote = openRemote, power = power, back = back,
-                        openLogs = openHostLogs)
+                        openLogs = openHostLogs, openSystem = openHostSystem, openMonitoring = openMonitoring)
+                }
+
+                composable("home/{id}/system") { systemEntry ->
+                    val id = systemEntry.arguments?.getString("id")
+                    val computer = state.catalog.computers.firstOrNull { it.id == id }
+                    HostSystemScreen(computer, state.loading, back, editComputer)
+                }
+
+                composable("home/{id}/monitoring") { monitoringEntry ->
+                    val id = monitoringEntry.arguments?.getString("id")
+                    val computer = state.catalog.computers.firstOrNull { it.id == id }
+                    HostMonitoringScreen(computer, state.loading, back, editComputer)
                 }
 
                 composable(Screen.TERMINAL.route) {

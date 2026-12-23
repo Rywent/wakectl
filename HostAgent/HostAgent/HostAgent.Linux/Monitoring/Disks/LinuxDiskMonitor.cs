@@ -25,9 +25,10 @@ public sealed class LinuxDiskMonitor : IDiskMonitor
         var secondLines = await File.ReadAllLinesAsync(StatisticsPath, cancellationToken);
         var timestamp = DateTimeOffset.UtcNow;
 
+        cancellationToken.ThrowIfCancellationRequested();
         var blockDevices = GetBlockDeviceNames();
-        var first = ParseSnapshot(firstLines, blockDevices);
-        var second = ParseSnapshot(secondLines, blockDevices);
+        var first = ParseSnapshot(firstLines, blockDevices, cancellationToken);
+        var second = ParseSnapshot(secondLines, blockDevices, cancellationToken);
         var drives = new List<DriveMetrics>(second.Count);
 
         foreach (var (device, current) in second.OrderBy(entry => entry.Key.Name, StringComparer.Ordinal))
@@ -69,12 +70,14 @@ public sealed class LinuxDiskMonitor : IDiskMonitor
         }
     }
 
-    private static Dictionary<BlockDevice, DiskCounters> ParseSnapshot(string[] lines, HashSet<string> blockDevices)
+    private static Dictionary<BlockDevice, DiskCounters> ParseSnapshot(
+        string[] lines, HashSet<string> blockDevices, CancellationToken cancellationToken)
     {
         var snapshot = new Dictionary<BlockDevice, DiskCounters>();
 
         foreach (var line in lines)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var fields = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
             if (fields.Length < 13 || !blockDevices.Contains(fields[2]))
                 continue;
@@ -107,7 +110,7 @@ public sealed class LinuxDiskMonitor : IDiskMonitor
     private static async Task<IReadOnlyList<VolumeMetrics>> ReadVolumesAsync(CancellationToken cancellationToken)
     {
         var lines = await File.ReadAllLinesAsync(MountInfoPath, cancellationToken);
-        var mounts = ParseMounts(lines);
+        var mounts = ParseMounts(lines, cancellationToken);
         var volumes = new List<VolumeMetrics>();
         var reportedDevices = new HashSet<string>(StringComparer.Ordinal);
 
@@ -153,10 +156,11 @@ public sealed class LinuxDiskMonitor : IDiskMonitor
         return volumes;
     }
 
-    private static IEnumerable<Mount> ParseMounts(string[] lines)
+    private static IEnumerable<Mount> ParseMounts(string[] lines, CancellationToken cancellationToken)
     {
         foreach (var line in lines)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var fields = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             if (fields.Length < 10)
                 continue;

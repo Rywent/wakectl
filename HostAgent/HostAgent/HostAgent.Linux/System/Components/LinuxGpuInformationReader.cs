@@ -13,11 +13,14 @@ public sealed class LinuxGpuInformationReader
     private const string NvidiaVendorId = "0x10de";
     private const long BytesPerMebibyte = 1024 * 1024;
 
-    public async Task<IReadOnlyList<GpuInformation>> GetGpuInformationAsync(CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<GpuInformation>> GetGpuInformationAsync(CancellationToken cancellationToken) =>
+        await GetGpuInformationAsync(await LinuxPci.ReadDevicesAsync(cancellationToken), cancellationToken);
+
+    internal async Task<IReadOnlyList<GpuInformation>> GetGpuInformationAsync(
+        IReadOnlyDictionary<string, LinuxPciDevice> pciDevices, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var devices = await FindDevicesAsync(cancellationToken);
-        var pciNames = devices.Count == 0 ? [] : await ReadPciNamesAsync(cancellationToken);
         var gpus = new Dictionary<string, GpuInformation>(StringComparer.OrdinalIgnoreCase);
         var hasNvidiaDriver = Directory.Exists(NvidiaModulePath);
 
@@ -26,7 +29,7 @@ public sealed class LinuxGpuInformationReader
             cancellationToken.ThrowIfCancellationRequested();
             var vendorId = await LinuxFiles.ReadOptionalTextAsync(Path.Combine(path, "vendor"), cancellationToken);
             hasNvidiaDriver |= vendorId == NvidiaVendorId;
-            gpus[id] = await ReadDeviceAsync(id, path, vendorId, pciNames.GetValueOrDefault(id), cancellationToken);
+            gpus[id] = await ReadDeviceAsync(id, path, vendorId, pciDevices.GetValueOrDefault(id), cancellationToken);
         }
 
         if (hasNvidiaDriver)
@@ -36,10 +39,10 @@ public sealed class LinuxGpuInformationReader
     }
 
     private static async Task<GpuInformation> ReadDeviceAsync(
-        string id, string path, string? vendorId, (string? Vendor, string? Model) names,
+        string id, string path, string? vendorId, LinuxPciDevice? pciDevice,
         CancellationToken cancellationToken)
     {
-        var model = names.Model;
+        var model = pciDevice?.Model;
         if (model is null && vendorId == AmdVendorId)
             model = await LinuxFiles.ReadOptionalTextAsync(Path.Combine(path, "product_name"), cancellationToken);
 
@@ -48,7 +51,7 @@ public sealed class LinuxGpuInformationReader
 
         return new GpuInformation(
             DeviceId: id,
-            Manufacturer: names.Vendor ?? ReadVendorName(vendorId),
+            Manufacturer: pciDevice?.Vendor ?? ReadVendorName(vendorId),
             Model: model,
             VideoMemoryBytes: ParseMemory(vram, 1),
             DriverVersion: version);
@@ -86,42 +89,6 @@ public sealed class LinuxGpuInformationReader
         }
 
         return devices;
-    }
-
-    private static async Task<Dictionary<string, (string? Vendor, string? Model)>> ReadPciNamesAsync(
-        CancellationToken cancellationToken)
-    {
-        var output = await LinuxCommand.ReadOutputAsync("lspci", ["-Dvmmnn"], cancellationToken);
-        var names = new Dictionary<string, (string?, string?)>(StringComparer.OrdinalIgnoreCase);
-        if (output is null)
-            return names;
-
-        foreach (var record in output.Split("\n\n", StringSplitOptions.RemoveEmptyEntries))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var lines = record.Split('\n');
-            var slot = GetPciField(lines, "Slot:");
-            if (slot is not null)
-                names[slot] = (GetPciField(lines, "Vendor:"), GetPciField(lines, "Device:"));
-        }
-
-        return names;
-    }
-
-    private static string? GetPciField(string[] lines, string prefix)
-    {
-        var line = Array.Find(lines, value => value.StartsWith(prefix, StringComparison.Ordinal));
-        var value = line?[prefix.Length..].Trim();
-        if (string.IsNullOrEmpty(value))
-            return null;
-
-        // lspci -nn appends the numeric ID after the descriptive name.
-        if (value.Length >= 7 && value[^7..^5] == " [" && value[^1] == ']' &&
-            ushort.TryParse(value.AsSpan(value.Length - 5, 4), NumberStyles.AllowHexSpecifier,
-                CultureInfo.InvariantCulture, out _))
-            return value[..^7];
-
-        return value;
     }
 
     private static async Task AddNvidiaInformationAsync(

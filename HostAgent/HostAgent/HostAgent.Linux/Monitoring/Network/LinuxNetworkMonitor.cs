@@ -8,6 +8,8 @@ namespace HostAgent.Linux.Monitoring.Network;
 public sealed class LinuxNetworkMonitor : INetworkMonitor
 {
     private const string StatisticsPath = "/proc/net/dev";
+    private const string NetworkClassPath = "/sys/class/net";
+    private const string VirtualDevicesPath = "/sys/devices/virtual/";
     private static readonly TimeSpan SampleInterval = TimeSpan.FromMilliseconds(500);
 
     public async Task<NetworkMetrics> GetMetricsAsync(CancellationToken cancellationToken)
@@ -21,26 +23,50 @@ public sealed class LinuxNetworkMonitor : INetworkMonitor
         var secondLines = await File.ReadAllLinesAsync(StatisticsPath, cancellationToken);
         var timestamp = DateTimeOffset.UtcNow;
 
-        var first = ParseSnapshot(firstLines).ToDictionary(metrics => metrics.InterfaceId, StringComparer.Ordinal);
+        var first = ParseSnapshot(firstLines, cancellationToken)
+            .ToDictionary(metrics => metrics.InterfaceId, StringComparer.Ordinal);
         var interfaces = new List<NetworkInterfaceMetrics>();
 
-        foreach (var current in ParseSnapshot(secondLines))
+        foreach (var current in ParseSnapshot(secondLines, cancellationToken))
         {
             first.TryGetValue(current.InterfaceId, out var previous);
             interfaces.Add(current with
             {
                 ReceivedBytesPerSecond = CalculateRate(previous?.TotalReceivedBytes, current.TotalReceivedBytes, elapsedSeconds),
-                SentBytesPerSecond = CalculateRate(previous?.TotalSentBytes, current.TotalSentBytes, elapsedSeconds)
+                SentBytesPerSecond = CalculateRate(previous?.TotalSentBytes, current.TotalSentBytes, elapsedSeconds),
+                IsVirtual = ReadIsVirtual(current.InterfaceId)
             });
         }
 
         return new NetworkMetrics(timestamp, interfaces);
     }
 
-    private static IEnumerable<NetworkInterfaceMetrics> ParseSnapshot(string[] lines)
+    private static bool? ReadIsVirtual(string interfaceId)
+    {
+        var path = Path.Combine(NetworkClassPath, interfaceId);
+        try
+        {
+            var target = Directory.ResolveLinkTarget(path, returnFinalTarget: true);
+            if (target is null || !target.Exists)
+                return null;
+
+            if (target.FullName.StartsWith(VirtualDevicesPath, StringComparison.Ordinal))
+                return true;
+
+            return Directory.Exists(Path.Combine(target.FullName, "device")) ? false : null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private static IEnumerable<NetworkInterfaceMetrics> ParseSnapshot(
+        string[] lines, CancellationToken cancellationToken)
     {
         foreach (var line in lines.Skip(2))
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var separator = line.IndexOf(':');
             if (separator <= 0)
                 throw new InvalidDataException($"Missing interface name in {StatisticsPath}.");

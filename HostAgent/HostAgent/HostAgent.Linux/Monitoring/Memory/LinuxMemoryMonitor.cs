@@ -1,32 +1,29 @@
-using System.Globalization;
 using HostAgent.Core.Monitoring.Memory;
+using HostAgent.Linux.Utils;
 
 namespace HostAgent.Linux.Monitoring.Memory;
 
 public sealed class LinuxMemoryMonitor : IMemoryMonitor
 {
-    private const string StatisticsPath = "/proc/meminfo";
-    private const int BytesPerKibibyte = 1024;
-
     public async Task<MemoryMetrics> GetMetricsAsync(CancellationToken cancellationToken)
     {
-        var lines = await File.ReadAllLinesAsync(StatisticsPath, cancellationToken);
+        var lines = await File.ReadAllLinesAsync(LinuxMemInfo.Path, cancellationToken);
         return ParseSnapshot(lines, DateTimeOffset.UtcNow);
     }
 
     private static MemoryMetrics ParseSnapshot(string[] lines, DateTimeOffset timestamp)
     {
-        var totalBytes = ParseBytes(lines, "MemTotal")
-            ?? throw new InvalidDataException($"MemTotal is missing or invalid in {StatisticsPath}.");
+        var totalBytes = LinuxMemInfo.ParseBytes(lines, "MemTotal")
+            ?? throw new InvalidDataException($"MemTotal is missing or invalid in {LinuxMemInfo.Path}.");
 
-        var availableBytes = ParseBytes(lines, "MemAvailable")
-            ?? throw new InvalidDataException($"MemAvailable is missing or invalid in {StatisticsPath}.");
+        var availableBytes = LinuxMemInfo.ParseBytes(lines, "MemAvailable")
+            ?? throw new InvalidDataException($"MemAvailable is missing or invalid in {LinuxMemInfo.Path}.");
 
         if (totalBytes <= 0 || availableBytes > totalBytes)
-            throw new InvalidDataException($"Memory totals reported by {StatisticsPath} are inconsistent.");
+            throw new InvalidDataException($"Memory totals reported by {LinuxMemInfo.Path} are inconsistent.");
 
-        var swapTotalBytes = ParseBytes(lines, "SwapTotal");
-        var swapFreeBytes = ParseBytes(lines, "SwapFree");
+        var swapTotalBytes = LinuxMemInfo.ParseBytes(lines, "SwapTotal");
+        var swapFreeBytes = LinuxMemInfo.ParseBytes(lines, "SwapFree");
         long? swapUsedBytes = null;
 
         if (swapTotalBytes is long swapTotal && swapFreeBytes is long swapFree && swapFree <= swapTotal)
@@ -39,22 +36,5 @@ public sealed class LinuxMemoryMonitor : IMemoryMonitor
             AvailableBytes: availableBytes,
             SwapTotalBytes: swapTotalBytes,
             SwapUsedBytes: swapUsedBytes);
-    }
-
-    private static long? ParseBytes(string[] lines, string key)
-    {
-        var prefix = key + ":";
-        var line = Array.Find(lines, value => value.StartsWith(prefix, StringComparison.Ordinal));
-
-        if (line is null)
-            return null;
-
-        var parts = line[prefix.Length..].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-
-        if (parts.Length != 2 || parts[1] != "kB" ||
-            !long.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var kilobytes))
-            return null;
-
-        return checked(kilobytes * BytesPerKibibyte);
     }
 }

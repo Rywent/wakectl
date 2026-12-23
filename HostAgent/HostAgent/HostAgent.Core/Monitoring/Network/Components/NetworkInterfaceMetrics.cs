@@ -11,4 +11,5 @@ public record NetworkInterfaceMetrics(
     long? ReceivedErrors,
     long? SentErrors,
     long? ReceivedDroppedPackets,
-    long? SentDroppedPackets);
+    long? SentDroppedPackets,
+    bool? IsVirtual = null);

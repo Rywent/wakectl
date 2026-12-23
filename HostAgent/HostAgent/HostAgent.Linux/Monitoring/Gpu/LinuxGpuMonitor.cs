@@ -1,5 +1,6 @@
 using System.Globalization;
 using HostAgent.Core.Monitoring.Gpu;
+using HostAgent.Linux.Utils;
 
 namespace HostAgent.Linux.Monitoring.Gpu;
 
@@ -8,6 +9,7 @@ public sealed class LinuxGpuMonitor : IGpuMonitor
     private const string DrmPath = "/sys/class/drm";
     private const string NvidiaModulePath = "/sys/module/nvidia";
     private const string AmdVendorId = "0x1002";
+    private const string IntelVendorId = "0x8086";
     private const string NvidiaVendorId = "0x10de";
     private const double MicrowattsPerWatt = 1_000_000;
 
@@ -15,10 +17,11 @@ public sealed class LinuxGpuMonitor : IGpuMonitor
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        var readings = new Dictionary<string, GpuMetrics>(StringComparer.OrdinalIgnoreCase);
+        var cards = new Dictionary<string, (string CardPath, string DevicePath, string? Vendor)>(
+            StringComparer.OrdinalIgnoreCase);
         var hasNvidiaDriver = Directory.Exists(NvidiaModulePath);
 
-        foreach (var cardPath in FindDirectories(DrmPath, "card*"))
+        foreach (var cardPath in LinuxFiles.FindDirectories(DrmPath, "card*"))
         {
             cancellationToken.ThrowIfCancellationRequested();
             var cardName = Path.GetFileName(cardPath);
@@ -31,13 +34,21 @@ public sealed class LinuxGpuMonitor : IGpuMonitor
             if (device is null)
                 continue;
 
-            var vendor = await ReadAttributeAsync(devicePath, "vendor", cancellationToken);
+            var vendor = await LinuxFiles.ReadOptionalTextAsync(Path.Combine(devicePath, "vendor"), cancellationToken);
             hasNvidiaDriver |= vendor == NvidiaVendorId;
 
-            readings[device.Name] = vendor == AmdVendorId
-                ? await ReadAmdMetricsAsync(devicePath, device.Name, cancellationToken)
-                : new GpuMetrics(DateTimeOffset.UtcNow, device.Name, null, null, null, null, null, null, null);
+            cards.TryAdd(device.Name, (cardPath, device.FullName, vendor));
         }
+
+        var cardMetrics = cards.Select(card => card.Value.Vendor switch
+        {
+            AmdVendorId => ReadAmdMetricsAsync(card.Value.DevicePath, card.Key, cancellationToken),
+            IntelVendorId => IntelGpuMetrics.ReadAsync(card.Value.CardPath, card.Value.DevicePath, card.Key,
+                ResolveDevice(Path.Combine(card.Value.DevicePath, "driver"))?.Name, cancellationToken),
+            _ => ReadGenericMetricsAsync(card.Value.DevicePath, card.Key, cancellationToken)
+        }).ToArray();
+        var readings = (await Task.WhenAll(cardMetrics))
+            .ToDictionary(metrics => metrics.DeviceId, StringComparer.OrdinalIgnoreCase);
 
         if (hasNvidiaDriver)
         {
@@ -51,24 +62,25 @@ public sealed class LinuxGpuMonitor : IGpuMonitor
     private static async Task<GpuMetrics> ReadAmdMetricsAsync(
         string devicePath, string deviceId, CancellationToken cancellationToken)
     {
-        var usage = await ReadUnsignedAsync(devicePath, "gpu_busy_percent", cancellationToken);
-        var totalVram = await ReadUnsignedAsync(devicePath, "mem_info_vram_total", cancellationToken);
-        var usedVram = await ReadUnsignedAsync(devicePath, "mem_info_vram_used", cancellationToken);
+        var usage = await LinuxFiles.ReadUnsignedAsync(Path.Combine(devicePath, "gpu_busy_percent"), cancellationToken);
+        var totalVram = await LinuxFiles.ReadUnsignedAsync(Path.Combine(devicePath, "mem_info_vram_total"), cancellationToken);
+        var usedVram = await LinuxFiles.ReadUnsignedAsync(Path.Combine(devicePath, "mem_info_vram_used"), cancellationToken);
 
         long? coreClock = null;
         long? memoryClock = null;
         long? powerMicrowatts = null;
         long? fanRpm = null;
-        foreach (var hwmonPath in FindDirectories(Path.Combine(devicePath, "hwmon"), "hwmon*"))
+        cancellationToken.ThrowIfCancellationRequested();
+        foreach (var hwmonPath in LinuxFiles.FindDirectories(Path.Combine(devicePath, "hwmon"), "hwmon*"))
         {
-            if (await ReadAttributeAsync(hwmonPath, "name", cancellationToken) != "amdgpu")
+            if (await LinuxFiles.ReadOptionalTextAsync(Path.Combine(hwmonPath, "name"), cancellationToken) != "amdgpu")
                 continue;
 
-            coreClock = await ReadUnsignedAsync(hwmonPath, "freq1_input", cancellationToken);
-            memoryClock = await ReadUnsignedAsync(hwmonPath, "freq2_input", cancellationToken);
-            powerMicrowatts = await ReadUnsignedAsync(hwmonPath, "power1_input", cancellationToken)
-                ?? await ReadUnsignedAsync(hwmonPath, "power1_average", cancellationToken);
-            fanRpm = await ReadUnsignedAsync(hwmonPath, "fan1_input", cancellationToken);
+            coreClock = await LinuxFiles.ReadUnsignedAsync(Path.Combine(hwmonPath, "freq1_input"), cancellationToken);
+            memoryClock = await LinuxFiles.ReadUnsignedAsync(Path.Combine(hwmonPath, "freq2_input"), cancellationToken);
+            powerMicrowatts = await LinuxFiles.ReadUnsignedAsync(Path.Combine(hwmonPath, "power1_input"), cancellationToken)
+                ?? await LinuxFiles.ReadUnsignedAsync(Path.Combine(hwmonPath, "power1_average"), cancellationToken);
+            fanRpm = await LinuxFiles.ReadUnsignedAsync(Path.Combine(hwmonPath, "fan1_input"), cancellationToken);
             break;
         }
 
@@ -84,20 +96,15 @@ public sealed class LinuxGpuMonitor : IGpuMonitor
             FanSpeedRpm: fanRpm is <= int.MaxValue ? (int?)fanRpm : null);
     }
 
-    private static string[] FindDirectories(string path, string pattern)
+    private static async Task<GpuMetrics> ReadGenericMetricsAsync(
+        string devicePath, string deviceId, CancellationToken cancellationToken)
     {
-        try
-        {
-            return Directory.GetDirectories(path, pattern);
-        }
-        catch (IOException)
-        {
-            return [];
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return [];
-        }
+        var clocks = LinuxFiles.FindDirectories(Path.Combine(devicePath, "devfreq"), "*");
+        var frequency = clocks is [var clock]
+            ? await LinuxFiles.ReadUnsignedAsync(Path.Combine(clock, "cur_freq"), cancellationToken)
+            : null;
+
+        return new GpuMetrics(DateTimeOffset.UtcNow, deviceId, null, null, null, frequency, null, null, null);
     }
 
     private static FileSystemInfo? ResolveDevice(string path)
@@ -105,30 +112,6 @@ public sealed class LinuxGpuMonitor : IGpuMonitor
         try
         {
             return Directory.ResolveLinkTarget(path, returnFinalTarget: true);
-        }
-        catch (IOException)
-        {
-            return null;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return null;
-        }
-    }
-
-    private static async Task<long?> ReadUnsignedAsync(
-        string path, string attribute, CancellationToken cancellationToken)
-    {
-        var value = await ReadAttributeAsync(path, attribute, cancellationToken);
-        return long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : null;
-    }
-
-    private static async Task<string?> ReadAttributeAsync(
-        string path, string attribute, CancellationToken cancellationToken)
-    {
-        try
-        {
-            return (await File.ReadAllTextAsync(Path.Combine(path, attribute), cancellationToken)).Trim();
         }
         catch (IOException)
         {

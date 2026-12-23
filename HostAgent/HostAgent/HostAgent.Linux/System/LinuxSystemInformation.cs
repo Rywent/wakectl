@@ -1,5 +1,6 @@
 using HostAgent.Core.System;
 using HostAgent.Linux.System.Components;
+using HostAgent.Linux.Utils;
 
 namespace HostAgent.Linux.System;
 
@@ -17,13 +18,14 @@ public sealed class LinuxSystemInformation : ISystemInfoProvider
 
     public async Task<SystemInformation> GetAsync(CancellationToken cancellationToken)
     {
+        var pciDevices = await LinuxPci.ReadDevicesAsync(cancellationToken);
         return new SystemInformation(
             HostInformation: await _hostReader.GetHostInformationAsync(cancellationToken),
             OsInformation: await _osReader.GetOsInformationAsync(cancellationToken),
             CpuInformation: await _cpuReader.GetCpuInformationAsync(cancellationToken),
             MemoryInformation: await _memoryReader.GetMemoryInformationAsync(cancellationToken),
-            Gpus: await _gpuReader.GetGpuInformationAsync(cancellationToken),
-            MotherboardInformation: await _motherboardReader.GetMotherboardInformationAsync(cancellationToken),
+            Gpus: await _gpuReader.GetGpuInformationAsync(pciDevices, cancellationToken),
+            MotherboardInformation: await _motherboardReader.GetMotherboardInformationAsync(pciDevices, cancellationToken),
             FirmwareInformation: await _firmwareReader.GetFirmwareInformationAsync(cancellationToken),
             Disks: await _diskReader.GetDiskInformationAsync(cancellationToken),
             NetworkInterfaces: await _networkReader.GetNetworkInterfaceInformationAsync(cancellationToken));

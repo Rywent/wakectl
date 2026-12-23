@@ -9,4 +9,5 @@ public record GpuMetrics(
     long? CoreFrequencyHz,
     long? MemoryFrequencyHz,
     double? PowerWatts,
-    int? FanSpeedRpm);
+    int? FanSpeedRpm,
+    double? BusiestEngineUsagePercent = null);

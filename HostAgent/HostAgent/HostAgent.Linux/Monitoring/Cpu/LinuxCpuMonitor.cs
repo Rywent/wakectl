@@ -17,12 +17,13 @@ public sealed class LinuxCpuMonitor : ICpuMonitor
         var secondLines = await File.ReadAllLinesAsync(StatisticsPath, cancellationToken);
         var timestamp = DateTimeOffset.UtcNow;
 
-        var first = ParseSnapshot(firstLines);
-        var second = ParseSnapshot(secondLines);
+        var first = ParseSnapshot(firstLines, cancellationToken);
+        var second = ParseSnapshot(secondLines, cancellationToken);
         var logicalProcessors = new List<LogicalProcessorMetrics>(second.LogicalProcessors.Count);
 
         foreach (var (index, after) in second.LogicalProcessors.OrderBy(cpu => cpu.Key))
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (!first.LogicalProcessors.TryGetValue(index, out var before))
                 continue;
 
@@ -54,13 +55,15 @@ public sealed class LinuxCpuMonitor : ICpuMonitor
         return deltaTotal == 0 ? 0 : 100.0 * deltaBusy / deltaTotal;
     }
 
-    private static (CpuTimes Aggregate, Dictionary<int, CpuTimes> LogicalProcessors) ParseSnapshot(string[] lines)
+    private static (CpuTimes Aggregate, Dictionary<int, CpuTimes> LogicalProcessors) ParseSnapshot(
+        string[] lines, CancellationToken cancellationToken)
     {
         CpuTimes? aggregate = null;
         var logicalProcessors = new Dictionary<int, CpuTimes>();
 
         foreach (var line in lines)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (!line.StartsWith(CpuLabel, StringComparison.Ordinal))
                 break;
 

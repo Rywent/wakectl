@@ -19,6 +19,7 @@ public sealed class LinuxTemperatureMonitor : ITemperatureMonitor
             var chipId = Path.GetFileName(chipPath);
             var chipName = await ReadAttributeAsync(Path.Combine(chipPath, "name"), cancellationToken);
 
+            cancellationToken.ThrowIfCancellationRequested();
             foreach (var inputPath in FindEntries(chipPath, $"temp*{InputSuffix}"))
             {
                 var input = await ReadAttributeAsync(inputPath, cancellationToken);

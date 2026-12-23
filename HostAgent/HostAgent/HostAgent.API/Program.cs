@@ -1,41 +1,58 @@
+using HostAgent.Application.Interfaces.Monitoring;
+using HostAgent.Application.Interfaces.System;
+using HostAgent.Application.Services.Monitoring;
+using HostAgent.Application.Services.System;
+using HostAgent.Core.Monitoring.Cpu;
+using HostAgent.Core.Monitoring.Disks;
+using HostAgent.Core.Monitoring.Gpu;
+using HostAgent.Core.Monitoring.Memory;
+using HostAgent.Core.Monitoring.Network;
+using HostAgent.Core.Monitoring.Temperatures;
+using HostAgent.Core.System;
+using HostAgent.Linux.Monitoring.Cpu;
+using HostAgent.Linux.Monitoring.Disks;
+using HostAgent.Linux.Monitoring.Gpu;
+using HostAgent.Linux.Monitoring.Memory;
+using HostAgent.Linux.Monitoring.Network;
+using HostAgent.Linux.Monitoring.Temperatures;
+using HostAgent.Linux.System;
+
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
-// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
+builder.Services.AddControllers();
 builder.Services.AddOpenApi();
+builder.Services.AddProblemDetails();
+builder.Services.AddScoped<ISystemInformationService, SystemInformationService>();
+builder.Services.AddScoped<IMonitoringService, MonitoringService>();
+
+if (OperatingSystem.IsLinux())
+{
+    builder.Services.AddSingleton<ISystemInfoProvider, LinuxSystemInformation>();
+    builder.Services.AddSingleton<ICpuMonitor, LinuxCpuMonitor>();
+    builder.Services.AddSingleton<IMemoryMonitor, LinuxMemoryMonitor>();
+    builder.Services.AddSingleton<IGpuMonitor, LinuxGpuMonitor>();
+    builder.Services.AddSingleton<IDiskMonitor, LinuxDiskMonitor>();
+    builder.Services.AddSingleton<INetworkMonitor, LinuxNetworkMonitor>();
+    builder.Services.AddSingleton<ITemperatureMonitor, LinuxTemperatureMonitor>();
+}
+else
+{
+    throw new PlatformNotSupportedException("HostAgent system information is currently available on Linux.");
+}
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
+app.UseExceptionHandler();
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
 }
 
-app.UseHttpsRedirection();
-
-var summaries = new[]
+if (app.Configuration.GetValue("HttpsRedirection:Enabled", true))
 {
-    "Freezing", "Bracing", "Chilly", "Cool", "Mild", "Warm", "Balmy", "Hot", "Sweltering", "Scorching"
-};
-
-app.MapGet("/weatherforecast", () =>
-    {
-        var forecast = Enumerable.Range(1, 5).Select(index =>
-                new WeatherForecast
-                (
-                    DateOnly.FromDateTime(DateTime.Now.AddDays(index)),
-                    Random.Shared.Next(-20, 55),
-                    summaries[Random.Shared.Next(summaries.Length)]
-                ))
-            .ToArray();
-        return forecast;
-    })
-    .WithName("GetWeatherForecast");
-
-app.Run();
-
-record WeatherForecast(DateOnly Date, int TemperatureC, string? Summary)
-{
-    public int TemperatureF => 32 + (int)(TemperatureC / 0.5556);
+    app.UseHttpsRedirection();
 }
+
+app.MapControllers();
+app.Run();

@@ -8,6 +8,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HostAgent.Linux", "HostAgen
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HostAgent.Windows", "HostAgent.Windows\HostAgent.Windows.csproj", "{7BA13C34-D310-4BCE-B3A6-34F944788F17}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HostAgent.Application", "HostAgent.Application\HostAgent.Application.csproj", "{131B5420-9DAB-4A06-BDEA-3EFBF373E7A3}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -30,5 +32,9 @@ Global
 		{7BA13C34-D310-4BCE-B3A6-34F944788F17}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{7BA13C34-D310-4BCE-B3A6-34F944788F17}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{7BA13C34-D310-4BCE-B3A6-34F944788F17}.Release|Any CPU.Build.0 = Release|Any CPU
+		{131B5420-9DAB-4A06-BDEA-3EFBF373E7A3}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{131B5420-9DAB-4A06-BDEA-3EFBF373E7A3}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{131B5420-9DAB-4A06-BDEA-3EFBF373E7A3}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{131B5420-9DAB-4A06-BDEA-3EFBF373E7A3}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal
